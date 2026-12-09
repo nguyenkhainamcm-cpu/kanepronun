@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trợ lý chấm phát âm Anh-Anh</title>
+<meta name="claude:search" content="A single-page tool for checking English pronunciation against British Received Pronunciation from a student video. It has a video drop area with preview, an optional reference text box, an API key field and an analysis button. It shows scores, a transcript, a table of pronunciation errors with IPA, and a summary. Clean light blue design.">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1b2440;--mute:#68728d;--line:#e1e6f0;--pri:#1f3f9e;--pri2:#3b66e0;--soft:#eaf0ff;--ok:#16a06a;--warn:#e59a0b;--bad:#d64550}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Be Vietnam Pro",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:1000px;margin:0 auto;padding:24px 18px 60px}
+header h1{margin:0;font-size:1.7rem;color:var(--pri)}header p{margin:4px 0 22px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px}
+.card h2{margin:0 0 14px;font-size:1.1rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+#drop{border:2px dashed #b5c3ec;border-radius:14px;background:var(--soft);padding:34px 16px;text-align:center;cursor:pointer;color:var(--pri);font-weight:600}
+#drop.over,#drop:hover{background:#dde7ff;border-color:var(--pri2)}#drop small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
+video{width:100%;border-radius:12px;background:#000;margin-top:12px;max-height:340px}
+label{display:block;font-weight:600;font-size:.9rem;margin:0 0 6px}
+textarea,input[type=password],input[type=text]{width:100%;font:inherit;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#fbfcff;color:var(--ink)}
+textarea{min-height:130px;resize:vertical}.hint{font-size:.8rem;color:var(--mute);margin:5px 0 14px}
+button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 16px}
+button.go{width:100%;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border:0;padding:14px;font-size:1rem}
+button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid var(--pri2);outline-offset:2px}
+.pw{display:flex;gap:8px}.pw input{flex:1}
+#status{display:none;align-items:center;gap:14px}#status.on{display:flex}
+.spin{width:28px;height:28px;border:4px solid var(--soft);border-top-color:var(--pri);border-radius:50%;animation:s 1s linear infinite;flex:none}@keyframes s{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.bar{height:8px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--pri2);transition:width .2s}
+#vnote{margin-top:10px;background:#fff6e0;border:1px solid #f1d38a;color:#6b4a00;border-radius:10px;padding:10px 14px;font-size:.88rem}
+#err{display:none;background:#fdecee;color:#8f1d28;border:1px solid #f4c3c8;border-radius:12px;padding:12px 16px;margin-bottom:18px}#err.on{display:block}
+#out{display:none}#out.on{display:block}
+.scores{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}@media(max-width:640px){.scores{grid-template-columns:repeat(2,1fr)}}
+.sc{text-align:center;padding:14px 6px;border-radius:14px;background:var(--soft)}.sc b{display:block;font-size:2rem;line-height:1.1}.sc span{font-size:.85rem;color:var(--mute)}
+.sc.main{background:var(--pri);color:#fff}.sc.main span{color:#cfdcff}
+.note{margin:12px 0 0;color:var(--mute);font-size:.92rem}
+.tr{background:#fbfcff;border:1px solid var(--line);border-radius:12px;padding:14px;white-space:pre-wrap}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:620px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:.93rem}
+th{background:var(--soft);color:var(--pri);font-size:.85rem}td.w{font-weight:700;color:var(--bad)}td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:nowrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}.row h2{margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>🎓 Trợ lý chấm phát âm Anh-Anh</h1><p>Tải video MP4 của học sinh, AI nghe và chấm theo chuẩn Received Pronunciation (RP).</p></header>
+
+<div class="grid">
+  <div class="card">
+    <h2>1. Video của học sinh</h2>
+    <div id="drop" tabindex="0" role="button">🎬 Bấm để chọn hoặc kéo thả file MP4 vào đây<small id="fname">Tối đa 500 MB · Chưa có file nào</small></div>
+    <input type="file" id="file" accept="video/mp4,video/*" hidden>
+    <video id="player" controls playsinline preload="metadata" hidden></video>
+    <div id="vnote" hidden></div>
+  </div>
+  <div class="card">
+    <h2>2. Thông tin phân tích</h2>
+    <label for="key">Gemini API Key</label>
+    <div class="pw"><input type="password" id="key" placeholder="AIza..." autocomplete="off"><button id="eye" type="button" aria-label="Hiện/ẩn key">👁</button></div>
+    <p class="hint">Key được lưu trong trình duyệt của thầy, chỉ gửi tới Google. Lấy key miễn phí tại aistudio.google.com/apikey</p>
+    <label for="ref">Đoạn văn bản mẫu (không bắt buộc)</label>
+    <textarea id="ref" placeholder="Dán bài đọc học sinh cần đọc. Để trống nếu muốn AI tự nghe và chép lời."></textarea>
+  </div>
+</div>
+
+<button class="go" id="go">🔍 Phân tích phát âm</button>
+<div style="height:18px"></div>
+
+<div class="card" id="status"><div class="spin"></div><div style="flex:1"><b id="stTxt">Đang xử lý…</b><div class="bar"><i id="stBar"></i></div></div></div>
+<div id="err" role="alert"></div>
+
+<div id="out">
+  <div class="card"><h2>📊 Chấm điểm tổng quan</h2>
+    <div class="scores">
+      <div class="sc main"><b id="sAll">–</b><span>Tổng điểm /10</span></div>
+      <div class="sc"><b id="sFlu">–</b><span>Độ trôi chảy</span></div>
+      <div class="sc"><b id="sStr">–</b><span>Trọng âm</span></div>
+      <div class="sc"><b id="sInt">–</b><span>Ngữ điệu</span></div>
+    </div><p class="note" id="sNote"></p></div>
+  <div class="card"><h2>📝 Bản chép lời (Transcript)</h2><div class="tr" id="trans"></div></div>
+  <div class="card"><h2>🔎 Phân tích lỗi phát âm chi tiết</h2><div class="tw"><table>
+    <thead><tr><th>Từ</th><th>IPA chuẩn Anh-Anh</th><th>Lỗi học sinh mắc phải</th><th>Hướng dẫn khẩu hình / cách sửa</th></tr></thead><tbody id="errs"></tbody></table></div></div>
+  <div class="card"><div class="row"><h2>💬 Nhận xét tổng kết</h2><button id="cp">📋 Sao chép</button></div><div class="tr" id="sum"></div></div>
+  <button id="cpAll">📋 Sao chép toàn bộ báo cáo</button>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const API = "https://generativelanguage.googleapis.com";
+const MODEL = "gemini-2.5-flash";
+const MAX = 500*1048576;
+let file = null, report = null;
+
+// Lưu API key trong trình duyệt
+try { $("key").value = localStorage.getItem("gemini_key") || ""; } catch(e){}
+$("key").addEventListener("input", () => { try { localStorage.setItem("gemini_key", $("key").value.trim()); } catch(e){} });
+$("eye").onclick = () => { $("key").type = $("key").type === "password" ? "text" : "password"; };
+
+// Chọn / kéo thả video
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") $("file").click(); };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
+$("file").onchange = e => setFile(e.target.files[0]);
+function setFile(f){
+  if (!f) return;
+  if (!f.type.startsWith("video/") && !/\.mp4$/i.test(f.name)) return showErr("Vui lòng chọn file video MP4.");
+  if (f.size > MAX) return showErr(`File quá lớn (${(f.size/1048576).toFixed(0)} MB). Tối đa 500 MB, thầy nén hoặc cắt ngắn video nhé.`);
+  file = f; hideErr();
+  $("fname").textContent = `${f.name} (${(f.size/1048576).toFixed(1)} MB)`;
+  const p = $("player"), note = $("vnote");
+  if (p.dataset.url) URL.revokeObjectURL(p.dataset.url);
+  note.hidden = true; clearTimeout(p._t);
+  p.dataset.url = URL.createObjectURL(f); p.src = p.dataset.url + "#t=0.1"; p.hidden = false;
+  const warn = () => {
+    note.hidden = false;
+    note.textContent = "⚠️ Trình duyệt không xem trước được video này (thường do video quay bằng mã hoá HEVC/H.265 hoặc định dạng đặc biệt). Thầy vẫn bấm “Phân tích phát âm” bình thường vì Gemini đọc được file này. Muốn xem lại trong trang, thầy thử mở bằng Safari hoặc đổi video sang H.264.";
+  };
+  p.onerror = warn;
+  p.onloadedmetadata = () => { note.hidden = true; clearTimeout(p._t); };
+  p._t = setTimeout(() => { if (p.readyState === 0) warn(); }, 4000);
+}
+
+function showErr(m){ $("err").textContent = "⚠️ " + m; $("err").classList.add("on"); }
+function hideErr(){ $("err").classList.remove("on"); }
+function setStatus(t, pct){ $("status").classList.add("on"); $("stTxt").textContent = t; $("stBar").style.width = (pct||0) + "%"; }
+
+const PROMPT = ref => `Bạn là giám khảo phát âm tiếng Anh giàu kinh nghiệm, chuyên về Anh-Anh chuẩn (Received Pronunciation, kiểu Oxford/Cambridge). Hãy NGHE THẬT KỸ giọng nói trong video, đối chiếu với phát âm Anh-Anh chuẩn (British English, IPA kiểu Anh) rồi viết báo cáo bằng TIẾNG VIỆT.
+${ref ? `Đoạn văn bản mẫu học sinh được yêu cầu đọc:\n"""${ref}"""\nHãy so sánh với những gì học sinh thực sự đọc (từ bỏ sót, thêm, đọc sai).` : "Không có văn bản mẫu, hãy tự chép lại đúng những gì học sinh nói."}
+Lưu ý: học sinh có thể là trẻ em, hãy đánh giá công bằng, chính xác và khích lệ. Chỉ liệt kê từ thực sự sai hoặc chưa chuẩn Anh-Anh; nhận ra các lỗi điển hình như nuốt âm cuối (/t/, /d/, /s/, /z/), nhầm /θ/ /ð/, đọc rhotic kiểu Mỹ (phát âm âm /r/ sau nguyên âm, flap /t/), sai trọng âm, sai độ dài nguyên âm (/iː/ và /ɪ/...), thiếu /ɒ/ hay /ɑː/ kiểu Anh.
+CHỈ trả về JSON hợp lệ (không markdown, không giải thích ngoài JSON) theo đúng cấu trúc:
+{"transcript":"những gì học sinh thực sự nói","scores":{"overall":0-10,"fluency":0-10,"stress":0-10,"intonation":0-10},"scoreNote":"1-2 câu giải thích điểm","errors":[{"word":"từ","ipa":"/IPA chuẩn Anh-Anh/","issue":"lỗi học sinh mắc phải","fix":"hướng dẫn khẩu hình miệng, vị trí lưỡi, môi, hơi cụ thể để sửa"}],"summary":"lời nhận xét tổng kết giọng văn sư phạm, ấm áp, khích lệ, nêu điểm mạnh, điều cần luyện và gợi ý bài tập, đủ để giáo viên gửi thẳng cho phụ huynh/học sinh"}
+Điểm là số có thể có một chữ số thập phân. Nếu không có lỗi đáng kể, để errors là mảng rỗng.`;
+
+// Tải file lên Gemini File API (resumable), có phần trăm tiến độ
+async function uploadFile(key){
+  const start = await fetch(`${API}/upload/v1beta/files?key=${key}`, {
+    method: "POST",
+    headers: {"X-Goog-Upload-Protocol":"resumable","X-Goog-Upload-Command":"start",
+      "X-Goog-Upload-Header-Content-Length":String(file.size),
+      "X-Goog-Upload-Header-Content-Type":file.type || "video/mp4","Content-Type":"application/json"},
+    body: JSON.stringify({file:{display_name:file.name}})
+  });
+  if (!start.ok) throw await apiError(start);
+  const url = start.headers.get("x-goog-upload-url");
+  if (!url) throw new Error("Không nhận được địa chỉ tải lên từ Google.");
+  // Tải theo từng khối 8MB (ổn định cho file lớn tới 500MB), tự thử lại khi lỗi mạng
+  const CH = 8*1048576; let info = null;
+  for (let off = 0; off < file.size; off += CH) {
+    const last = off + CH >= file.size;
+    const blob = file.slice(off, off + CH);
+    for (let t = 1; ; t++) {
+      try {
+        const r = await fetch(url, {method:"POST", headers:{"X-Goog-Upload-Offset":String(off),
+          "X-Goog-Upload-Command": last ? "upload, finalize" : "upload"}, body: blob});
+        if (!r.ok) throw new Error("Tải video thất bại (mã " + r.status + ").");
+        if (last) info = (await r.json()).file;
+        break;
+      } catch (e) {
+        if (t >= 3) throw e;
+        setStatus(`Mạng chập chờn, đang thử lại khối này (lần ${t+1}/3)…`, off/file.size*55);
+        await new Promise(r => setTimeout(r, 2000*t));
+      }
+    }
+    const done = Math.min(off + CH, file.size);
+    setStatus(`Đang tải video lên… ${Math.round(done/file.size*100)}% (${(done/1048576).toFixed(0)}/${(file.size/1048576).toFixed(0)} MB)`, done/file.size*55);
+  }
+  if (!info) throw new Error("Google không trả về thông tin file sau khi tải lên.");
+  // Chờ Google xử lý video xong
+  let f = info, n = 0;
+  while (f.state === "PROCESSING" && n++ < 300) {
+    setStatus("Google đang xử lý video (file lớn có thể mất vài phút)…", 55 + Math.min(n, 20));
+    await new Promise(r => setTimeout(r, 2000));
+    const r = await fetch(`${API}/v1beta/${f.name}?key=${key}`);
+    if (!r.ok) throw await apiError(r); f = await r.json();
+  }
+  if (f.state !== "ACTIVE") throw new Error("Video chưa xử lý được. Thầy thử file khác hoặc nén nhỏ hơn.");
+  return f;
+}
+async function apiError(r){
+  let m = ""; try { m = (await r.json()).error.message; } catch(e){}
+  if (r.status === 400 && /API key/i.test(m)) m = "API Key không hợp lệ. Thầy kiểm tra lại key.";
+  if (r.status === 403) m = "API Key không có quyền hoặc bị chặn. " + m;
+  if (r.status === 429) m = "Đã vượt giới hạn sử dụng (quota). Thầy chờ ít phút rồi thử lại.";
+  return new Error(m || `Lỗi từ Google (${r.status}).`);
+}
+const toB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
+
+// Kiểm tra mạng và key trước khi tải (GET đơn giản, không bị chặn CORS)
+async function ping(key){
+  let r;
+  try { r = await fetch(`${API}/v1beta/models?pageSize=1&key=${key}`); }
+  catch (e) {
+    let framed = false; try { framed = window.top !== window.self; } catch (x) { framed = true; }
+    if (framed) throw new Error("Trang đang mở trong khung xem trước (ví dụ ngay trong Claude) nên bị chặn gọi tới Google. Thầy tải file .html về máy rồi bấm đúp để mở bằng Chrome/Safari, hoặc đưa lên tiiny.site rồi mở link đó.");
+    throw new Error("Máy của thầy không kết nối được tới Google Gemini (generativelanguage.googleapis.com). Thầy thử: tắt VPN và tiện ích chặn quảng cáo/bảo mật, đổi mạng khác (ví dụ 4G), hoặc mở trang bằng Chrome. Nếu mạng ở nơi thầy chặn dịch vụ này thì cần dùng VPN hợp lệ."); }
+  if (!r.ok) throw await apiError(r);
+}
+// Dự phòng khi File API bị chặn: gửi trực tiếp video nhỏ, hoặc tách riêng âm thanh
+async function fallbackPart(){
+  if (file.size <= 14*1048576) {
+    setStatus("Đang gửi video trực tiếp…", 30);
+    return {inline_data:{mime_type: file.type || "video/mp4", data: await toB64(file)}};
+  }
+  setStatus("Đang tách âm thanh từ video…", 20);
+  const wav = await extractWav(file);
+  setStatus("Đang gửi âm thanh tới AI…", 45);
+  return {inline_data:{mime_type:"audio/wav", data: await toB64(new Blob([wav], {type:"audio/wav"}))}};
+}
+async function extractWav(f){
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  let dec;
+  try { dec = await ac.decodeAudioData(await f.arrayBuffer()); }
+  catch (e) { throw new Error("Không tách được âm thanh từ video này. Thầy thử video nhỏ hơn 14 MB hoặc đổi sang H.264/AAC."); }
+  finally { ac.close(); }
+  if (dec.duration > 420) throw new Error(`Video dài ${Math.round(dec.duration/60)} phút, quá dài cho chế độ dự phòng (tối đa 7 phút). Thầy cắt ngắn video nhé.`);
+  const off = new OfflineAudioContext(1, Math.ceil(dec.duration*16000), 16000);
+  const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
+  const d = (await off.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + d.length*2)), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o+i, c.charCodeAt(0)));
+  w(0,"RIFF"); v.setUint32(4, 36 + d.length*2, true); w(8,"WAVEfmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,16000,true); v.setUint32(28,32000,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,"data"); v.setUint32(40, d.length*2, true);
+  for (let i = 0; i < d.length; i++) v.setInt16(44+i*2, Math.max(-1, Math.min(1, d[i]))*0x7fff, true);
+  return v.buffer;
+}
+
+async function generate(key, part){
+  const body = {contents:[{parts:[part, {text: PROMPT($("ref").value.trim())}]}],
+    generationConfig:{temperature:0.3, responseMimeType:"application/json"}};
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(`${API}/v1beta/models/${MODEL}:generateContent?key=${key}`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    if (r.status === 503 && i < 2) { setStatus("Máy chủ đang bận, đang thử lại…", 85); await new Promise(r => setTimeout(r, 3000)); continue; }
+    if (!r.ok) throw await apiError(r);
+    const d = await r.json();
+    const t = d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+    if (!t) throw new Error("AI không trả về kết quả" + (d.promptFeedback?.blockReason ? " (bị chặn: " + d.promptFeedback.blockReason + ")" : "") + ".");
+    return JSON.parse(t.replace(/^```json|```$/g, "").trim());
+  }
+}
+
+$("go").onclick = async () => {
+  hideErr(); $("out").classList.remove("on");
+  const key = $("key").value.trim();
+  if (!key) return showErr("Thầy nhập Gemini API Key trước nhé.");
+  if (!file) return showErr("Thầy chọn video MP4 của học sinh trước nhé.");
+  $("go").disabled = true; let up = null;
+  try {
+    let part;
+    setStatus("Đang kiểm tra kết nối tới Google…", 1);
+    await ping(key);
+    try {
+      setStatus("Đang tải video lên…", 2);
+      up = await uploadFile(key);
+      part = {file_data:{mime_type: up.mimeType || "video/mp4", file_uri: up.uri}};
+    } catch (e) {
+      if (/API Key|quota|giới hạn|quyền/i.test(e.message)) throw e;
+      console.warn("File API lỗi, chuyển sang chế độ dự phòng:", e);
+      part = await fallbackPart();
+    }
+    setStatus("AI đang nghe và phân tích phát âm Anh-Anh… (có thể mất 30–90 giây)", 82);
+    report = await generate(key, part);
+    show(report); setStatus("Hoàn tất!", 100);
+    setTimeout(() => $("status").classList.remove("on"), 1200);
+    $("out").scrollIntoView({behavior:"smooth"});
+  } catch (e) {
+    $("status").classList.remove("on");
+    showErr(e instanceof SyntaxError ? "AI trả kết quả không đúng định dạng. Thầy bấm phân tích lại nhé."
+      : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? "Không kết nối được tới Google. Thầy kiểm tra mạng, tắt tiện ích chặn quảng cáo/VPN rồi thử lại." : e.message);
+  } finally {
+    $("go").disabled = false;
+    if (up) fetch(`${API}/v1beta/${up.name}?key=${key}`, {method:"DELETE"}).catch(() => {});
+  }
+};
+
+function show(r){
+  const s = r.scores || {}, f = v => (v ?? "–");
+  $("sAll").textContent = f(s.overall); $("sFlu").textContent = f(s.fluency);
+  $("sStr").textContent = f(s.stress); $("sInt").textContent = f(s.intonation);
+  $("sNote").textContent = r.scoreNote || "";
+  $("trans").textContent = r.transcript || "";
+  $("sum").textContent = r.summary || "";
+  const tb = $("errs"); tb.innerHTML = "";
+  if (!(r.errors || []).length) tb.innerHTML = '<tr><td colspan="4">🎉 Không phát hiện lỗi đáng kể. Phát âm rất tốt!</td></tr>';
+  (r.errors || []).forEach(e => {
+    const tr = document.createElement("tr");
+    [["w", e.word], ["ipa", e.ipa], ["", e.issue], ["", e.fix]].forEach(([c, v]) => { const td = document.createElement("td"); td.className = c; td.textContent = v || ""; tr.append(td); });
+    tb.append(tr);
+  });
+  $("out").classList.add("on");
+}
+
+async function copy(text, btn){
+  try { await navigator.clipboard.writeText(text); } catch(e) { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  const o = btn.textContent; btn.textContent = "✅ Đã sao chép"; setTimeout(() => btn.textContent = o, 1500);
+}
+$("cp").onclick = () => copy(report.summary || "", $("cp"));
+$("cpAll").onclick = () => {
+  const s = report.scores || {};
+  const errs = (report.errors || []).map(e => `- ${e.word} ${e.ipa}\n  Lỗi: ${e.issue}\n  Cách sửa: ${e.fix}`).join("\n");
+  copy(`BÁO CÁO PHÁT ÂM ANH-ANH\n\nĐiểm tổng: ${s.overall}/10 | Trôi chảy: ${s.fluency} | Trọng âm: ${s.stress} | Ngữ điệu: ${s.intonation}\n${report.scoreNote || ""}\n\nCHÉP LỜI:\n${report.transcript}\n\nLỖI PHÁT ÂM:\n${errs || "Không có lỗi đáng kể."}\n\nNHẬN XÉT:\n${report.summary}`, $("cpAll"));
+};
+</script>
+</body>
+</html>
