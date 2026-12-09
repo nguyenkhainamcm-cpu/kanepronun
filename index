@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Trợ lý chấm phát âm Anh-Anh</title>
+<title>index</title>
 <meta name="claude:search" content="A single-page tool for checking English pronunciation against British Received Pronunciation from a student video. It has a video drop area with preview, an optional reference text box, an API key field and an analysis button. It shows scores, a transcript, a table of pronunciation errors with IPA, and a summary. Clean light blue design.">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
