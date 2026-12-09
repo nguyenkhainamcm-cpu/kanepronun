@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trợ lý chấm phát âm Anh-Anh (RP)</title>
+<link href="https://googleapis.com" rel="stylesheet">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1b2440;--mute:#68728d;--line:#e1e6f0;--pri:#1f3f9e;--pri2:#3b66e0;--soft:#eaf0ff;--bad:#d64550}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Be Vietnam Pro",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 60px}
+header h1{margin:0;font-size:1.65rem;color:var(--pri)}
+header p{margin:4px 0 20px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px}
+.card h2{margin:0 0 14px;font-size:1.1rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+#drop{border:2px dashed #b5c3ec;border-radius:14px;background:var(--soft);padding:32px 16px;text-align:center;cursor:pointer;color:var(--pri);font-weight:600}
+#drop.over,#drop:hover{background:#dde7ff;border-color:var(--pri2)}
+#drop small{display:block;color:var(--mute);font-weight:400;margin-top:4px}
+video{width:100%;border-radius:12px;background:#000;margin-top:12px;max-height:320px}
+label{display:block;font-weight:600;font-size:.9rem;margin:0 0 6px}
+textarea,input[type=password],input[type=text]{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfcff;color:var(--ink)}
+textarea{min-height:120px;resize:vertical}
+.hint{font-size:.8rem;color:var(--mute);margin:5px 0 14px}
+button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 16px}
+button.go{width:100%;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border:0;padding:14px;font-size:1rem}
+button:disabled{opacity:.55;cursor:not-allowed}
+.pw{display:flex;gap:8px}.pw input{flex:1}
+#status{display:none;align-items:center;gap:14px}#status.on{display:flex}
+.spin{width:26px;height:26px;border:4px solid var(--soft);border-top-color:var(--pri);border-radius:50%;animation:s 1s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(360deg)}}
+#err{display:none;background:#fdecee;color:#8f1d28;border:1px solid #f4c3c8;border-radius:12px;padding:12px 16px;margin-bottom:18px}
+#err.on{display:block}
+#out{display:none}#out.on{display:block}
+.scores{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:640px){.scores{grid-template-columns:repeat(2,1fr)}}
+.sc{text-align:center;padding:14px 6px;border-radius:14px;background:var(--soft)}
+.sc b{display:block;font-size:1.9rem;line-height:1.1}.sc span{font-size:.85rem;color:var(--mute)}
+.sc.main{background:var(--pri);color:#fff}.sc.main span{color:#cfdcff}
+.tr{background:#fbfcff;border:1px solid var(--line);border-radius:12px;padding:14px;white-space:pre-wrap}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:600px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:.93rem}
+th{background:var(--soft);color:var(--pri);font-size:.85rem}
+td.w{font-weight:700;color:var(--bad)}
+td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:nowrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🎓 Trợ lý chấm phát âm Anh-Anh</h1>
+  <p>Tải video MP4 của học sinh, AI nghe và sửa phát âm theo chuẩn từ điển Anh-Anh (Received Pronunciation).</p>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <h2>1. Video của học sinh</h2>
+    <div id="drop">🎬 Bấm để chọn hoặc kéo thả file MP4 vào đây<small id="fname">Khuyên dùng dưới 100 MB · Chưa có file</small></div>
+    <input type="file" id="file" accept="video/mp4,video/*" hidden>
+    <video id="player" controls playsinline hidden></video>
+  </div>
+  <div class="card">
+    <h2>2. Cài đặt & Đề bài</h2>
+    <label for="key">Gemini API Key</label>
+    <div class="pw">
+      <input type="password" id="key" placeholder="Dán mã AIza... vào đây">
+      <button id="eye" type="button">👁</button>
+    </div>
+    <p class="hint">Tự động lưu trên trình duyệt của bạn. Lấy miễn phí tại <a href="https://google.com" target="_blank">Google AI Studio</a>.</p>
+    <label for="ref">Đoạn văn bản mẫu (không bắt buộc)</label>
+    <textarea id="ref" placeholder="Dán đoạn văn bản học sinh cần đọc (để trống nếu muốn AI tự nghe và chép lời)."></textarea>
+  </div>
+</div>
+
+<button class="go" id="go">🔍 Phân tích phát âm chuẩn Anh-Anh</button>
+<div style="height:18px"></div>
+
+<div class="card" id="status"><div class="spin"></div><b id="stTxt">Đang tải video lên hệ thống AI…</b></div>
+<div id="err"></div>
+
+<div id="out">
+  <div class="card">
+    <h2>📊 Chấm điểm tổng quan</h2>
+    <div class="scores">
+      <div class="sc main"><b id="sAll">–</b><span>Tổng điểm /10</span></div>
+      <div class="sc"><b id="sFlu">–</b><span>Độ trôi chảy</span></div>
+      <div class="sc"><b id="sStr">–</b><span>Trọng âm</span></div>
+      <div class="sc"><b id="sInt">–</b><span>Ngữ điệu</span></div>
+    </div>
+  </div>
+  <div class="card"><h2>📝 Bản chép lời (Transcript)</h2><div class="tr" id="trans"></div></div>
+  <div class="card"><h2>🔎 Bảng phân tích lỗi phát âm chi tiết</h2><div class="tw">
+    <table><thead><tr><th>Từ phát âm sai</th><th>IPA chuẩn Anh-Anh</th><th>Lỗi học sinh mắc phải</th><th>Hướng dẫn khẩu hình / cách sửa</th></tr></thead><tbody id="errs"></tbody></table>
+  </div></div>
+  <div class="card">
+    <div class="row"><h2>💬 Nhận xét tổng kết gửi phụ huynh/học sinh</h2><button id="cp">📋 Sao chép</button></div>
+    <div class="tr" id="sum"></div>
+  </div>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const API = "https://googleapis.com";
+let file = null;
+
+try { $("key").value = localStorage.getItem("gemini_key") || ""; } catch(e){}
+$("key").oninput = () => { try { localStorage.setItem("gemini_key", $("key").value.trim()); } catch(e){} };
+$("eye").onclick = () => { $("key").type = $("key").type === "password" ? "text" : "password"; };
+
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
+$("file").onchange = e => setFile(e.target.files[0]);
+
+function setFile(f) {
+  if (!f) return;
+  if (!f.type.startsWith("video/") && !/\.mp4$/i.test(f.name)) return showErr("Vui lòng chỉ chọn định dạng file video (MP4, MOV...).");
+  file = f;
+  $("fname").textContent = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
+  const p = $("player");
+  p.src = URL.createObjectURL(f);
+  p.hidden = false;
+  $("err").classList.remove("on");
+}
+
+function showErr(msg) {
+  $("err").textContent = "⚠️ " + msg;
+  $("err").classList.add("on");
+  $("status").classList.remove("on");
+  $("go").disabled = false;
+}
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+$("cp").onclick = () => {
+  navigator.clipboard.writeText($("sum").textContent);
+  $("cp").textContent = "✅ Đã chép!";
+  setTimeout(() => $("cp").textContent = "📋 Sao chép", 2000);
+};
+
+$("go").onclick = async () => {
+  const key = $("key").value.trim();
+  if (!key) return showErr("Thầy/cô vui lòng nhập Gemini API Key trước khi phân tích.");
+  if (!file) return showErr("Thầy/cô vui lòng tải lên file video của học sinh.");
+
+  $("err").classList.remove("on");
+  $("out").classList.remove("on");
+  $("status").classList.add("on");
+  $("go").disabled = true;
+
+  try {
+    // 1. Khởi tạo phiên tải file lên Gemini File API
+    $("stTxt").textContent = "Bước 1/3: Đang tải video lên máy chủ Google AI...";
+    const mime = file.type || "video/mp4";
+    const startRes = await fetch(`${API}/upload/v1beta/files?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: {
+        "X-Goog-Upload-Protocol": "resumable",
+        "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": file.size,
+        "X-Goog-Upload-Header-Content-Type": mime,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ file: { display_name: file.name } })
+    });
+    if (!startRes.ok) throw new Error("Không kết nối được API. Hãy kiểm tra lại Gemini API Key.");
+    const uploadUrl = startRes.headers.get("x-goog-upload-url");
+
+    const upRes = await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        "Content-Length": file.size,
+        "X-Goog-Upload-Offset": "0",
+        "X-Goog-Upload-Command": "upload, finalize"
+      },
+      body: file
+    });
+    const upData = await upRes.json();
+    const fileUri = upData.file.uri;
+    const fileName = upData.file.name;
+
+    // 2. Chờ Google xử lý âm thanh video
+    $("stTxt").textContent = "Bước 2/3: AI đang xử lý dữ liệu âm thanh video...";
+    let state = upData.file.state;
+    while (state === "PROCESSING") {
+      await new Promise(r => setTimeout(r, 2500));
+      const chk = await fetch(`${API}/v1beta/${fileName}?key=${encodeURIComponent(key)}`).then(r => r.json());
+      state = chk.state;
+      if (state === "FAILED") throw new Error("Google AI không đọc được định dạng video này.");
+    }
+
+    // 3. Phân tích phát âm chuẩn Anh-Anh
+    $("stTxt").textContent = "Bước 3/3: Đang đối chiếu phát âm với chuẩn từ điển Anh-Anh (RP)...";
+    const refText = $("ref").value.trim();
+Hãy thận trọng khi sử dụng mã.
+const prompt = Bạn là chuyên gia ngữ âm tiếng Anh chuẩn Anh-Anh (Received Pronunciation - từ điển Oxford/Cambridge). Hãy nghe thật kỹ giọng đọc của học sinh trong video này${refText ?  (đoạn văn bản mẫu học sinh cần đọc là: "${refText}") : ""} và trả về kết quả đánh giá bằng tiếng Việt dưới dạng JSON thuần túy (không bọc markdown) theo đúng cấu trúc sau: { "overall": 7.5, "fluency": 7.5, "stress": 7.0, "intonation": 8.0, "transcript": "Chép lại chính xác những gì học sinh đã đọc trong video", "errors": [ { "word": "từ phát âm sai hoặc chưa chuẩn Anh-Anh", "ipa": "/phiên âm IPA chuẩn Anh-Anh/", "mistake": "mô tả rõ học sinh đọc thành âm gì, thiếu ending sound, sai trọng âm hay nhầm sang giọng Mỹ", "fix": "hướng dẫn đặt lưỡi, khẩu hình môi và cách sửa dễ hiểu cho học sinh" } ], "summary": "Đoạn nhận xét tổng kết mang tính sư phạm, khích lệ, nêu rõ điểm mạnh và 2-3 điểm cần luyện thêm để giáo viên gửi cho học sinh/phụ huynh." };
+const genRes = await fetch(${API}/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}, {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({
+contents: [{
+parts: [
+{ file_data: { mime_type: mime, file_uri: fileUri } },
+{ text: prompt }
+]
+}],
+generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
+})
+});
+const genData = await genRes.json();
+if (genData.error) throw new Error(genData.error.message);
+const rawText = genData.candidates[0].content.parts[0].text;
+const res = JSON.parse(rawText);
+$("sAll").textContent = res.overall ?? "–";
+$("sFlu").textContent = res.fluency ?? "–";
+$("sStr").textContent = res.stress ?? "–";
+$("sInt").textContent = res.intonation ?? "–";
+$("trans").textContent = res.transcript || "(Không nhận diện được lời thoại)";
+$("sum").textContent = res.summary || "";
+const tbody = $("errs");
+tbody.innerHTML = "";
+if (res.errors && res.errors.length) {
+res.errors.forEach(item => {
+const tr = document.createElement("tr");
+tr.innerHTML = <td class="w">${esc(item.word)}</td><td class="ipa">${esc(item.ipa)}</td><td>${esc(item.mistake)}</td><td>${esc(item.fix)}</td>;
+tbody.appendChild(tr);
+});
+} else {
+tbody.innerHTML = <tr><td colspan="4" style="text-align:center;color:#16a06a;font-weight:600">🎉 Học sinh phát âm rất chuẩn Anh-Anh, không phát hiện lỗi đáng kể!</td></tr>;
+}
+$("status").classList.remove("on");
+$("out").classList.add("on");
+$("go").disabled = false;
+// Xóa file tạm trên server Google sau khi chấm xong để bảo mật
+fetch(${API}/v1beta/${fileName}?key=${encodeURIComponent(key)}, { method: "DELETE" }).catch(()=>{});
+} catch (e) {
+showErr(e.message || "Có lỗi xảy ra trong quá trình xử lý.");
+}
+};
+
+
+
+### Cách cập nhật nhanh lên GitHub của bạn:
+1. Vào kho **`kanepronun`** trên GitHub > bấm vào file **`index.html`** > bấm biểu tượng **cây bút chì (Edit)**.
+2. Bôi đen toàn bộ code cũ bên trong (`Ctrl + A`), xóa đi và dán đoạn code mới này vào (`Ctrl + V`).
+3. Bấm **Commit changes** > đợi khoảng **1 phút** rồi mở lại đường link `https://nguyenkhainamcm-cpu.github.io/kanepronun/` là có thể sử dụng ngay!
+
+<FollowUp>
+Sau khi tải code lên và chạy thử với một video mẫu, nếu bạn muốn **bổ sung thêm tính năng gì** (ví dụ: nút nghe phát âm mẫu giọng Anh-Anh của từng từ bị sai, hoặc xuất kết quả ra file ảnh/PDF để gửi cho phụ huynh), hãy cho mình biết để mình nâng cấp thêm vào code nhé!
+</FollowUp>
