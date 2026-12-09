@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trợ lý chấm phát âm Anh-Anh (RP)</title>
-<link href="https://googleapis.com" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#1b2440;--mute:#68728d;--line:#e1e6f0;--pri:#1f3f9e;--pri2:#3b66e0;--soft:#eaf0ff;--bad:#d64550}
 *{box-sizing:border-box}
@@ -64,13 +64,13 @@ td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:now
     <video id="player" controls playsinline hidden></video>
   </div>
   <div class="card">
-    <h2>2. Cài đặt & Đề bài</h2>
+    <h2>2. Cài đặt &amp; Đề bài</h2>
     <label for="key">Gemini API Key</label>
     <div class="pw">
       <input type="password" id="key" placeholder="Dán mã AIza... vào đây">
       <button id="eye" type="button">👁</button>
     </div>
-    <p class="hint">Tự động lưu trên trình duyệt của bạn. Lấy miễn phí tại <a href="https://google.com" target="_blank">Google AI Studio</a>.</p>
+    <p class="hint">Tự động lưu trên trình duyệt của bạn. Lấy miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
     <label for="ref">Đoạn văn bản mẫu (không bắt buộc)</label>
     <textarea id="ref" placeholder="Dán đoạn văn bản học sinh cần đọc (để trống nếu muốn AI tự nghe và chép lời)."></textarea>
   </div>
@@ -105,7 +105,8 @@ td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:now
 
 <script>
 const $ = id => document.getElementById(id);
-const API = "https://googleapis.com";
+const API = "https://generativelanguage.googleapis.com";
+const MODEL = "gemini-2.5-flash";
 let file = null;
 
 try { $("key").value = localStorage.getItem("gemini_key") || ""; } catch(e){}
@@ -125,7 +126,9 @@ function setFile(f) {
   file = f;
   $("fname").textContent = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
   const p = $("player");
-  p.src = URL.createObjectURL(f);
+  if (p.dataset.url) URL.revokeObjectURL(p.dataset.url);
+  p.dataset.url = URL.createObjectURL(f);
+  p.src = p.dataset.url;
   p.hidden = false;
   $("err").classList.remove("on");
 }
@@ -141,11 +144,50 @@ function esc(s) {
   return String(s || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-$("cp").onclick = () => {
-  navigator.clipboard.writeText($("sum").textContent);
+$("cp").onclick = async () => {
+  try { await navigator.clipboard.writeText($("sum").textContent); } catch(e){}
   $("cp").textContent = "✅ Đã chép!";
   setTimeout(() => $("cp").textContent = "📋 Sao chép", 2000);
 };
+
+function apiMsg(text, status) {
+  try { const j = JSON.parse(text); if (j.error && j.error.message) return j.error.message; } catch(e){}
+  return "Lỗi từ máy chủ Google (mã " + status + ").";
+}
+
+const SYSTEM = "Bạn là giáo viên phát âm tiếng Anh giàu kinh nghiệm, chấm theo chuẩn Anh-Anh (British Received Pronunciation, RP). " +
+  "Học sinh có thể là trẻ em hoặc thiếu niên học theo chương trình Cambridge YLE, nên nhận xét cần tích cực, rõ ràng, dễ hiểu. " +
+  "Hãy NGHE kỹ âm thanh trong video và chỉ nêu các lỗi thật sự nghe được, không bịa lỗi. " +
+  "Viết nhận xét, mô tả lỗi và hướng dẫn bằng tiếng Việt; ký hiệu IPA theo chuẩn RP (ví dụ /ˈbɑːθ/, /ˈwɔːtə/, không có âm /r/ cuối từ). " +
+  "Hướng dẫn sửa phải nêu cụ thể khẩu hình: vị trí lưỡi, môi, độ mở hàm, có rung dây thanh hay không.";
+
+const SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    overall: { type: "NUMBER" },
+    fluency: { type: "NUMBER" },
+    stress: { type: "NUMBER" },
+    intonation: { type: "NUMBER" },
+    transcript: { type: "STRING" },
+    errors: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          word: { type: "STRING" },
+          ipa: { type: "STRING" },
+          mistake: { type: "STRING" },
+          fix: { type: "STRING" }
+        },
+        required: ["word", "ipa", "mistake", "fix"]
+      }
+    },
+    summary: { type: "STRING" }
+  },
+  required: ["overall", "fluency", "stress", "intonation", "transcript", "errors", "summary"]
+};
+
+const num = v => (typeof v === "number" && isFinite(v)) ? (Math.round(v * 10) / 10).toString() : "–";
 
 $("go").onclick = async () => {
   const key = $("key").value.trim();
@@ -156,9 +198,10 @@ $("go").onclick = async () => {
   $("out").classList.remove("on");
   $("status").classList.add("on");
   $("go").disabled = true;
+  let fileName = null;
 
   try {
-    // 1. Khởi tạo phiên tải file lên Gemini File API
+    // 1. Tải video lên Gemini File API
     $("stTxt").textContent = "Bước 1/3: Đang tải video lên máy chủ Google AI...";
     const mime = file.type || "video/mp4";
     const startRes = await fetch(`${API}/upload/v1beta/files?key=${encodeURIComponent(key)}`, {
@@ -166,34 +209,42 @@ $("go").onclick = async () => {
       headers: {
         "X-Goog-Upload-Protocol": "resumable",
         "X-Goog-Upload-Command": "start",
-        "X-Goog-Upload-Header-Content-Length": file.size,
+        "X-Goog-Upload-Header-Content-Length": String(file.size),
         "X-Goog-Upload-Header-Content-Type": mime,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ file: { display_name: file.name } })
     });
-    if (!startRes.ok) throw new Error("Không kết nối được API. Hãy kiểm tra lại Gemini API Key.");
+    if (!startRes.ok) throw new Error(apiMsg(await startRes.text(), startRes.status) + " Hãy kiểm tra lại Gemini API Key.");
     const uploadUrl = startRes.headers.get("x-goog-upload-url");
+    if (!uploadUrl) throw new Error("Không nhận được địa chỉ tải lên từ Google. Thầy/cô thử lại nhé.");
 
     const upRes = await fetch(uploadUrl, {
       method: "POST",
       headers: {
-        "Content-Length": file.size,
         "X-Goog-Upload-Offset": "0",
         "X-Goog-Upload-Command": "upload, finalize"
       },
       body: file
     });
-    const upData = await upRes.json();
+    const upText = await upRes.text();
+    if (!upRes.ok) throw new Error(apiMsg(upText, upRes.status));
+    const upData = JSON.parse(upText);
+    if (!upData.file) throw new Error("Phản hồi tải lên không hợp lệ.");
     const fileUri = upData.file.uri;
-    const fileName = upData.file.name;
+    fileName = upData.file.name;
+    const fileMime = upData.file.mimeType || mime;
 
-    // 2. Chờ Google xử lý âm thanh video
+    // 2. Chờ Google xử lý video
     $("stTxt").textContent = "Bước 2/3: AI đang xử lý dữ liệu âm thanh video...";
     let state = upData.file.state;
+    let tries = 0;
     while (state === "PROCESSING") {
+      if (++tries > 200) throw new Error("Xử lý video quá lâu. Thầy/cô thử lại với file ngắn hơn.");
       await new Promise(r => setTimeout(r, 2500));
-      const chk = await fetch(`${API}/v1beta/${fileName}?key=${encodeURIComponent(key)}`).then(r => r.json());
+      const chkRes = await fetch(`${API}/v1beta/${fileName}?key=${encodeURIComponent(key)}`);
+      if (!chkRes.ok) throw new Error(apiMsg(await chkRes.text(), chkRes.status));
+      const chk = await chkRes.json();
       state = chk.state;
       if (state === "FAILED") throw new Error("Google AI không đọc được định dạng video này.");
     }
@@ -201,59 +252,58 @@ $("go").onclick = async () => {
     // 3. Phân tích phát âm chuẩn Anh-Anh
     $("stTxt").textContent = "Bước 3/3: Đang đối chiếu phát âm với chuẩn từ điển Anh-Anh (RP)...";
     const refText = $("ref").value.trim();
-Hãy thận trọng khi sử dụng mã.
-const prompt = Bạn là chuyên gia ngữ âm tiếng Anh chuẩn Anh-Anh (Received Pronunciation - từ điển Oxford/Cambridge). Hãy nghe thật kỹ giọng đọc của học sinh trong video này${refText ?  (đoạn văn bản mẫu học sinh cần đọc là: "${refText}") : ""} và trả về kết quả đánh giá bằng tiếng Việt dưới dạng JSON thuần túy (không bọc markdown) theo đúng cấu trúc sau: { "overall": 7.5, "fluency": 7.5, "stress": 7.0, "intonation": 8.0, "transcript": "Chép lại chính xác những gì học sinh đã đọc trong video", "errors": [ { "word": "từ phát âm sai hoặc chưa chuẩn Anh-Anh", "ipa": "/phiên âm IPA chuẩn Anh-Anh/", "mistake": "mô tả rõ học sinh đọc thành âm gì, thiếu ending sound, sai trọng âm hay nhầm sang giọng Mỹ", "fix": "hướng dẫn đặt lưỡi, khẩu hình môi và cách sửa dễ hiểu cho học sinh" } ], "summary": "Đoạn nhận xét tổng kết mang tính sư phạm, khích lệ, nêu rõ điểm mạnh và 2-3 điểm cần luyện thêm để giáo viên gửi cho học sinh/phụ huynh." };
-const genRes = await fetch(${API}/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}, {
-method: "POST",
-headers: { "Content-Type": "application/json" },
-body: JSON.stringify({
-contents: [{
-parts: [
-{ file_data: { mime_type: mime, file_uri: fileUri } },
-{ text: prompt }
-]
-}],
-generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
-})
-});
-const genData = await genRes.json();
-if (genData.error) throw new Error(genData.error.message);
-const rawText = genData.candidates[0].content.parts[0].text;
-const res = JSON.parse(rawText);
-$("sAll").textContent = res.overall ?? "–";
-$("sFlu").textContent = res.fluency ?? "–";
-$("sStr").textContent = res.stress ?? "–";
-$("sInt").textContent = res.intonation ?? "–";
-$("trans").textContent = res.transcript || "(Không nhận diện được lời thoại)";
-$("sum").textContent = res.summary || "";
-const tbody = $("errs");
-tbody.innerHTML = "";
-if (res.errors && res.errors.length) {
-res.errors.forEach(item => {
-const tr = document.createElement("tr");
-tr.innerHTML = <td class="w">${esc(item.word)}</td><td class="ipa">${esc(item.ipa)}</td><td>${esc(item.mistake)}</td><td>${esc(item.fix)}</td>;
-tbody.appendChild(tr);
-});
-} else {
-tbody.innerHTML = <tr><td colspan="4" style="text-align:center;color:#16a06a;font-weight:600">🎉 Học sinh phát âm rất chuẩn Anh-Anh, không phát hiện lỗi đáng kể!</td></tr>;
-}
-$("status").classList.remove("on");
-$("out").classList.add("on");
-$("go").disabled = false;
-// Xóa file tạm trên server Google sau khi chấm xong để bảo mật
-fetch(${API}/v1beta/${fileName}?key=${encodeURIComponent(key)}, { method: "DELETE" }).catch(()=>{});
-} catch (e) {
-showErr(e.message || "Có lỗi xảy ra trong quá trình xử lý.");
-}
+    let prompt = "Hãy chấm phát âm của học sinh trong video theo chuẩn Anh-Anh (RP). " +
+      "Cho điểm trên thang 10 (có thể lẻ 0.5) cho: tổng điểm (overall), độ trôi chảy (fluency), trọng âm (stress), ngữ điệu (intonation). " +
+      "transcript: chép lại đúng những gì học sinh nói. " +
+      "errors: liệt kê tối đa 12 lỗi phát âm đáng chú ý nhất (từ, IPA chuẩn RP, lỗi học sinh mắc phải, cách sửa). " +
+      "summary: nhận xét tổng kết bằng tiếng Việt gửi phụ huynh/học sinh, gồm điểm mạnh, điểm cần cải thiện và 2-3 bài tập gợi ý.";
+    if (refText) prompt += "\n\nĐây là văn bản mẫu học sinh cần đọc. Hãy đối chiếu từng từ, chỉ ra từ bị bỏ sót, đọc sai hoặc thêm vào:\n\"\"\"\n" + refText + "\n\"\"\"";
+
+    const genRes = await fetch(`${API}/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: "user", parts: [
+          { fileData: { mimeType: fileMime, fileUri: fileUri } },
+          { text: prompt }
+        ] }],
+        generationConfig: { temperature: 0.3, responseMimeType: "application/json", responseSchema: SCHEMA }
+      })
+    });
+    const genText = await genRes.text();
+    if (!genRes.ok) throw new Error(apiMsg(genText, genRes.status));
+    const genData = JSON.parse(genText);
+    if (genData.promptFeedback && genData.promptFeedback.blockReason) throw new Error("Yêu cầu bị chặn: " + genData.promptFeedback.blockReason);
+    const parts = (genData.candidates && genData.candidates[0] && genData.candidates[0].content && genData.candidates[0].content.parts) || [];
+    const raw = parts.map(p => p.text || "").join("").replace(/```json|```/g, "").trim();
+    if (!raw) throw new Error("AI không trả về kết quả. Thầy/cô bấm phân tích lại nhé.");
+    let r;
+    try { r = JSON.parse(raw); } catch(e) { throw new Error("Không đọc được kết quả AI trả về. Thầy/cô bấm phân tích lại nhé."); }
+
+    // Hiển thị kết quả
+    $("sAll").textContent = num(r.overall);
+    $("sFlu").textContent = num(r.fluency);
+    $("sStr").textContent = num(r.stress);
+    $("sInt").textContent = num(r.intonation);
+    $("trans").textContent = r.transcript || "(Không có lời thoại)";
+    $("sum").textContent = r.summary || "";
+    const list = Array.isArray(r.errors) ? r.errors : [];
+    $("errs").innerHTML = list.length
+      ? list.map(e => `<tr><td class="w">${esc(e.word)}</td><td class="ipa">${esc(e.ipa)}</td><td>${esc(e.mistake)}</td><td>${esc(e.fix)}</td></tr>`).join("")
+      : `<tr><td colspan="4">Không phát hiện lỗi đáng kể. Em phát âm rất tốt!</td></tr>`;
+
+    $("status").classList.remove("on");
+    $("out").classList.add("on");
+    $("out").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    showErr(e && e.message ? e.message : "Có lỗi xảy ra. Thầy/cô thử lại nhé.");
+  } finally {
+    $("go").disabled = false;
+    // Xóa file tạm trên Google (không bắt buộc, lỗi thì bỏ qua)
+    if (fileName) fetch(`${API}/v1beta/${fileName}?key=${encodeURIComponent(key)}`, { method: "DELETE" }).catch(() => {});
+  }
 };
-
-
-
-### Cách cập nhật nhanh lên GitHub của bạn:
-1. Vào kho **`kanepronun`** trên GitHub > bấm vào file **`index.html`** > bấm biểu tượng **cây bút chì (Edit)**.
-2. Bôi đen toàn bộ code cũ bên trong (`Ctrl + A`), xóa đi và dán đoạn code mới này vào (`Ctrl + V`).
-3. Bấm **Commit changes** > đợi khoảng **1 phút** rồi mở lại đường link `https://nguyenkhainamcm-cpu.github.io/kanepronun/` là có thể sử dụng ngay!
-
-<FollowUp>
-Sau khi tải code lên và chạy thử với một video mẫu, nếu bạn muốn **bổ sung thêm tính năng gì** (ví dụ: nút nghe phát âm mẫu giọng Anh-Anh của từng từ bị sai, hoặc xuất kết quả ra file ảnh/PDF để gửi cho phụ huynh), hãy cho mình biết để mình nâng cấp thêm vào code nhé!
-</FollowUp>
+</script>
+</body>
+</html>
