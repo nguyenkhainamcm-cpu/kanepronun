@@ -71,6 +71,8 @@ td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:now
       <button id="eye" type="button">👁</button>
     </div>
     <p class="hint">Tự động lưu trên trình duyệt của bạn. Lấy miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.</p>
+    <label for="sname">Tên học sinh (không bắt buộc)</label>
+    <input type="text" id="sname" placeholder="Ví dụ: Kai" autocomplete="off" style="margin-bottom:14px">
     <label for="ref">Đoạn văn bản mẫu (không bắt buộc)</label>
     <textarea id="ref" placeholder="Dán đoạn văn bản học sinh cần đọc (để trống nếu muốn AI tự nghe và chép lời)."></textarea>
   </div>
@@ -96,6 +98,9 @@ td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:now
   <div class="card"><h2>🔎 Bảng phân tích lỗi phát âm chi tiết</h2><div class="tw">
     <table><thead><tr><th>Từ phát âm sai</th><th>IPA chuẩn Anh-Anh</th><th>Lỗi học sinh mắc phải</th><th>Hướng dẫn khẩu hình / cách sửa</th></tr></thead><tbody id="errs"></tbody></table>
   </div></div>
+  <div class="card"><h2>✏️ Lỗi ngữ pháp</h2><div class="tw">
+    <table><thead><tr><th>Học sinh nói</th><th>Nên nói</th><th>Giải thích</th></tr></thead><tbody id="gram"></tbody></table>
+  </div></div>
   <div class="card">
     <div class="row"><h2>💬 Nhận xét tổng kết gửi phụ huynh/học sinh</h2><button id="cp">📋 Sao chép</button></div>
     <div class="tr" id="sum"></div>
@@ -106,7 +111,8 @@ td.ipa{font-family:"Segoe UI","Noto Sans",serif;color:var(--pri);white-space:now
 <script>
 const $ = id => document.getElementById(id);
 const API = "https://generativelanguage.googleapis.com";
-const MODEL = "gemini-3.5-flash-lite";
+// Thử lần lượt từng model; nếu model đầu quá tải hoặc không dùng được thì tự chuyển sang model sau
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
 let file = null;
 
 try { $("key").value = localStorage.getItem("gemini_key") || ""; } catch(e){}
@@ -161,6 +167,19 @@ const SYSTEM = "Bạn là giáo viên phát âm tiếng Anh giàu kinh nghiệm,
   "Viết nhận xét, mô tả lỗi và hướng dẫn bằng tiếng Việt; ký hiệu IPA theo chuẩn RP (ví dụ /ˈbɑːθ/, /ˈwɔːtə/, không có âm /r/ cuối từ). " +
   "Hướng dẫn sửa phải nêu cụ thể khẩu hình: vị trí lưỡi, môi, độ mở hàm, có rung dây thanh hay không.";
 
+const STYLE = `PHONG CÁCH NHẬN XÉT TỔNG KẾT (trường summary): bắt chước đúng giọng văn của thầy Nam, giáo viên tiếng Anh thiếu nhi.
+- Là MỘT đoạn văn ngắn 3-5 câu, tiếng Việt đơn giản, xưng "con", giọng thầy giáo thân thiện. Không gạch đầu dòng, không tiêu đề, không thuật ngữ khó hiểu, không ký hiệu IPA dài dòng (chỉ nhắc âm ngắn như /l/, /t/, /z/ khi cần).
+- Mở đầu bằng một lời khen tiếng Anh ngắn kèm tên học sinh, ví dụ "Well done, Kai!", "Good job, Bruno!", "Great, Kai.", "Amazing, Rice." Với học sinh còn yếu thì mở bằng "That's OK, Louis."
+- Tiếp theo 1-2 câu khen CỤ THỂ: tự tin, phát âm rõ, ngữ điệu tự nhiên, nắm từ vựng chủ đề và mẫu câu đã học (ví dụ cấu trúc "I've got...").
+- Sau đó nêu tối đa 2 điểm cần cải thiện, luôn chỉ ra TỪ CỤ THỂ có thật trong video: từ đọc sai (ví dụ "ball", "dinosaur"), âm đuôi bị bỏ sót (ví dụ /l/ trong "ball", "doll"; /t/ trong "kite", "robot"; /z/ trong "cards"), hoặc từ bị đọc nhầm thành từ khác (ví dụ "cube" con đọc thành "skill").
+- Nhận xét cả NGỮ PHÁP: chọn 1 lỗi quan trọng nhất nếu có, ví dụ nhầm "have got" và "haven't got", bỏ sót "got", thiếu "a" hoặc "one" trước danh từ số ít, thiếu -s ở danh từ số nhiều, chia động từ sai. Nếu không có lỗi ngữ pháp đáng kể thì khen ngữ pháp chính xác.
+- Câu nào góp ý cũng kết bằng "con nhé" hoặc "con nhé!" cho nhẹ nhàng.
+- Kết thúc bằng "Con nhận 10 stickers" kèm đúng một emoji (✨, 🍀, ❤️ hoặc ⭐). Mặc định 10 stickers; chỉ cho 20 stickers khi bài làm rất xuất sắc.
+Ví dụ mẫu:
+1) "Well done, Kai! Con nói tiếng Anh rất tự tin, phát âm rõ ràng và ngữ điệu tự nhiên, đặc biệt là khi làm các câu mô tả đồ chơi theo cấu trúc 'I've got...'. Điểm cần cải thiện là con chú ý phát âm từ "ball" Kai nhé! Kai nhận 10 stickers ✨"
+2) "Great, Kai. Kai phát âm rõ ràng nhiều từ và hoàn thành câu chuyện tốt. Về phát âm, con cần chú ý hơn đến các âm cuối (ending sounds) như /l/ trong 'ball', 'doll' và phát âm chính xác các từ vựng mới như 'cube', Kai đọc thành 'skill' con nhé! Kai nhận 10 stickers ❤️"
+3) "Great Ann. Con đọc bài tốt và phát âm các từ đơn khá giỏi. Tuy nhiên, khi đọc câu, con cần chú ý hơn đến các cụm 'have got' và 'haven't got', tránh bỏ sót từ 'got' nhé. Ngoài ra, khi nói về đồ chơi ở dạng số ít, con nhớ thêm 'a' hoặc 'one' trước tên đồ chơi để câu đầy đủ và chính xác hơn nhé! Con nhận được 10 stickers ✨"`;
+
 const SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -182,10 +201,57 @@ const SCHEMA = {
         required: ["word", "ipa", "mistake", "fix"]
       }
     },
+    grammar: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          said: { type: "STRING" },
+          correct: { type: "STRING" },
+          note: { type: "STRING" }
+        },
+        required: ["said", "correct", "note"]
+      }
+    },
     summary: { type: "STRING" }
   },
-  required: ["overall", "fluency", "stress", "intonation", "transcript", "errors", "summary"]
+  required: ["overall", "fluency", "stress", "intonation", "transcript", "errors", "grammar", "summary"]
 };
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// Gọi Gemini, tự thử lại khi máy chủ quá tải (503/429/500) và tự đổi model khi cần
+async function callGemini(key, bodyStr) {
+  const delays = [4000, 8000, 15000];
+  let lastErr = "Không gọi được AI. Thầy/cô thử lại sau nhé.";
+  for (const model of MODELS) {
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      let res, text;
+      try {
+        res = await fetch(`${API}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: bodyStr
+        });
+        text = await res.text();
+      } catch (e) {
+        lastErr = "Lỗi mạng khi gọi AI. Thầy/cô kiểm tra kết nối rồi thử lại.";
+        if (attempt < delays.length) { await wait(delays[attempt]); continue; }
+        break;
+      }
+      if (res.ok) return text;
+      lastErr = apiMsg(text, res.status);
+      const busy = res.status === 503 || res.status === 429 || res.status === 500;
+      if (!busy) break; // lỗi khác (model không dùng được, key sai...) → thử model kế tiếp
+      if (attempt < delays.length) {
+        $("stTxt").textContent = `Máy chủ AI đang quá tải, tự động thử lại (lần ${attempt + 1}/${delays.length})...`;
+        await wait(delays[attempt]);
+      }
+    }
+    $("stTxt").textContent = "Đang thử model dự phòng...";
+  }
+  throw new Error(lastErr);
+}
 
 const num = v => (typeof v === "number" && isFinite(v)) ? (Math.round(v * 10) / 10).toString() : "–";
 
@@ -256,23 +322,21 @@ $("go").onclick = async () => {
       "Cho điểm trên thang 10 (có thể lẻ 0.5) cho: tổng điểm (overall), độ trôi chảy (fluency), trọng âm (stress), ngữ điệu (intonation). " +
       "transcript: chép lại đúng những gì học sinh nói. " +
       "errors: liệt kê tối đa 12 lỗi phát âm đáng chú ý nhất (từ, IPA chuẩn RP, lỗi học sinh mắc phải, cách sửa). " +
-      "summary: nhận xét tổng kết bằng tiếng Việt gửi phụ huynh/học sinh, gồm điểm mạnh, điểm cần cải thiện và 2-3 bài tập gợi ý.";
+      "grammar: liệt kê tối đa 6 lỗi ngữ pháp thật sự có trong lời học sinh nói (câu học sinh nói, câu đúng, giải thích ngắn bằng tiếng Việt); nếu không có lỗi thì để mảng rỗng. " +
+      "summary: viết nhận xét tổng kết theo đúng phong cách mô tả bên dưới.\n\n" + STYLE;
+    const sname = $("sname").value.trim();
+    if (sname) prompt += "\n\nTên học sinh: " + sname + " (gọi tên em trong lời khen mở đầu và trong câu kết).";
     if (refText) prompt += "\n\nĐây là văn bản mẫu học sinh cần đọc. Hãy đối chiếu từng từ, chỉ ra từ bị bỏ sót, đọc sai hoặc thêm vào:\n\"\"\"\n" + refText + "\n\"\"\"";
 
-    const genRes = await fetch(`${API}/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const genBody = JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{ role: "user", parts: [
           { fileData: { mimeType: fileMime, fileUri: fileUri } },
           { text: prompt }
         ] }],
         generationConfig: { temperature: 0.3, responseMimeType: "application/json", responseSchema: SCHEMA }
-      })
     });
-    const genText = await genRes.text();
-    if (!genRes.ok) throw new Error(apiMsg(genText, genRes.status));
+    const genText = await callGemini(key, genBody);
     const genData = JSON.parse(genText);
     if (genData.promptFeedback && genData.promptFeedback.blockReason) throw new Error("Yêu cầu bị chặn: " + genData.promptFeedback.blockReason);
     const parts = (genData.candidates && genData.candidates[0] && genData.candidates[0].content && genData.candidates[0].content.parts) || [];
@@ -292,6 +356,11 @@ $("go").onclick = async () => {
     $("errs").innerHTML = list.length
       ? list.map(e => `<tr><td class="w">${esc(e.word)}</td><td class="ipa">${esc(e.ipa)}</td><td>${esc(e.mistake)}</td><td>${esc(e.fix)}</td></tr>`).join("")
       : `<tr><td colspan="4">Không phát hiện lỗi đáng kể. Em phát âm rất tốt!</td></tr>`;
+
+    const gl = Array.isArray(r.grammar) ? r.grammar : [];
+    $("gram").innerHTML = gl.length
+      ? gl.map(g => `<tr><td class="w">${esc(g.said)}</td><td>${esc(g.correct)}</td><td>${esc(g.note)}</td></tr>`).join("")
+      : `<tr><td colspan="3">Không phát hiện lỗi ngữ pháp đáng kể.</td></tr>`;
 
     $("status").classList.remove("on");
     $("out").classList.add("on");
